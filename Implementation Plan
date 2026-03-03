@@ -1,0 +1,76 @@
+# UI Redesign — Aligning to Dribbble References
+
+## Problem
+The current UI doesn't match the 5 Dribbble design references. Critical features are missing and layouts are misplaced.
+
+## Key Issues Found
+
+| # | Issue | Reference |
+|---|-------|-----------|
+| 1 | **Daily Timeline has NO way to add schedule data** — it uses `useScheduleStore` / `daily_schedule` DB but the "Schedule Task" button opens `TaskModal` which saves to `useBoardStore` / `multi_day_tasks` | Limeflight |
+| 2 | **Dashboard (General Tasks) uses a card grid** instead of the table/list view with columns (Task, Subtasks, Priority, Assigned To, Due Date, Status) shown in the reference | Tasks Management UI |
+| 3 | **Timeline is missing the "Now" time marker** (vertical dotted line with current time badge) and the **Workload Heatmap** circles | Limeflight |
+| 4 | **Milestone Journey lacks drill-down** (Year→Month→Day zoom) and breadcrumb navigation from `Modules.txt` spec | Clear Estate + Learner Lifecycle |
+| 5 | **SlothDatePicker is single-month only** — missing the preset sidebar (Today, Yesterday, Last Week) from the SlothUI reference | SlothUI Date Picker |
+
+---
+
+## Proposed Changes
+
+### 1. New QuickScheduleModal for Timeline
+
+#### [NEW] [QuickScheduleModal.jsx](file:///p:/Timeline/timeline-app/src/features/timeline/QuickScheduleModal.jsx)
+- A simplified modal specifically for the `daily_schedule` Firebase node
+- Fields: **Title**, **Start Time**, **End Time**, **Assignee** (dropdown of team members), **Color** picker
+- Saves via `useScheduleStore.addSchedule()` instead of `useBoardStore`
+- Pre-fills the current date from the global date picker
+
+#### [MODIFY] [TimelineScreen.jsx](file:///p:/Timeline/timeline-app/src/features/timeline/TimelineScreen.jsx)
+- Switch from `TaskModal` to `QuickScheduleModal`
+- Add a **"Now" time marker**: vertical dashed blue line with a floating time badge (like Limeflight's `07:30` badge)
+- Add **Workload Heatmap** circles next to team member names: Green (<6hrs), Yellow (6-8hrs), Red (>8hrs)
+- Add click-on-empty-row to create a schedule block for that team member
+- Support editing existing schedule blocks by clicking on them
+
+---
+
+### 2. Dashboard Table View
+
+#### [MODIFY] [DashboardScreen.jsx](file:///p:/Timeline/timeline-app/src/features/dashboard/DashboardScreen.jsx)
+- Replace the card grid layout with a **table view** matching the Tasks Management UI:
+  - Columns: **Task Name** | **Subtasks** (progress bar) | **Priority** (color badge) | **Assigned To** (overlapping avatars) | **Due Date** | **Status** (colored badge)
+- Add **tab switcher** at top: Table | Board (links to `/board`)
+- Each row is clickable to open `TaskModal` for editing
+- Rows show a left-edge highlight color matching priority
+- Remove date filtering — show ALL tasks, not just today's
+
+---
+
+### 3. "Now" Marker + Heatmap on Timeline
+
+Added to the TimelineScreen changes above:
+- Animated vertical dashed line positioned at the current time percentage
+- Floating badge showing `HH:MM` at the top of the line
+- Workload dots next to each team member row
+
+---
+
+### 4. SlothDatePicker Preset Sidebar
+
+#### [MODIFY] [SlothDatePicker.jsx](file:///p:/Timeline/timeline-app/src/components/SlothDatePicker.jsx)
+- Add left-side preset list: **Today**, **Yesterday**, **Last Week**, **This Month**
+- Make the dropdown wider to accommodate (400px instead of 320px)
+- Clicking a preset instantly navigates the global date
+
+---
+
+## Verification Plan
+
+### Automated
+- `cmd /c npm run build` to verify compilation
+
+### Browser Testing
+- Create a schedule block from the Timeline (not from TaskModal)
+- Verify the "Now" marker appears on the Gantt
+- Verify the Dashboard shows a table layout
+- Verify the date picker has preset shortcuts

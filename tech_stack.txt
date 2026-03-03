@@ -1,0 +1,32 @@
+Core Framework & Build Tool
+React: The core frontend library for building the user interface components.
+
+Vite: A blazing-fast build tool to initialize and run your React project (significantly faster and more modern than Create React App).
+
+JavaScript (ES6+): The primary programming language (unless you prefer TypeScript for stricter data typing).
+
+Backend & Cloud Services (Firebase)
+Firebase Authentication: Specifically using the Phone Auth provider to handle OTP verification via SMS.
+
+Firebase Realtime Database: The NoSQL cloud database that will push live, real-time updates to all connected users instantly.
+
+Firebase Storage: To securely upload and store image attachments for your tasks.
+
+Firebase Hosting: (Optional but recommended) For easily deploying your live application to the web.
+
+UI & Styling
+Tailwind CSS: A utility-first CSS framework that allows us to rapidly build complex, custom layouts (like the Gantt charts and soft-UI date pickers) directly inside your React components without writing messy custom CSS files.
+
+Lucide React: A clean, modern, and highly customizable icon library that fits the sleek SaaS aesthetic of your inspirations.
+
+Routing & State Management
+React Router DOM: To handle seamless navigation between your different dashboard views (Task Board, Daily Timeline, Milestone Track) without reloading the page.
+
+Zustand (Optional but recommended): A tiny, fast state-management library. We will use it to manage global app states, like which user is logged in, or keeping the notification count updated across the app.
+
+Essential Utility Libraries
+date-fns: A lightweight and comprehensive library for formatting, calculating, and manipulating dates (crucial for your Gantt durations and milestone mapping).
+
+react-hot-toast or Sonner: For the Module 7 real-time notification system. These provide beautiful, out-of-the-box pop-up toast notifications.
+
+@hello-pangea/dnd (or dnd-kit): A drag-and-drop library. This will be essential if you want to drag tasks between columns in the Task Board or drag bars across the Daily Timeline.

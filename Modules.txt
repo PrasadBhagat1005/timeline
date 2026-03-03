@@ -1,0 +1,219 @@
+
+
+### Module 1: Group Authentication & Access Guard
+
+**Overview:** A strictly controlled entry point using Firebase Phone Auth. There is no public registration. You (the admin) pre-populate the database with authorized phone numbers.
+
+**1. UI/UX Components (React):**
+
+* `LoginPage.jsx`: A centered, clean card UI featuring a single input for `phoneNumber` (with country code dropdown) and a "Send OTP" button.
+* `OtpVerificationModal.jsx`: A 6-digit input field component that auto-advances as the user types, with a "Resend Code" timer.
+* `AuthGuard.jsx`: A wrapper component around the whole app. Shows a full-screen loading spinner while verifying session state.
+
+**2. User Flow:**
+
+1. User enters phone number. App checks if it's a valid format.
+2. Invisible reCAPTCHA verifies the user is human.
+3. Firebase sends SMS. App switches to OTP view.
+4. User enters OTP. App verifies with Firebase Auth.
+5. **The Guard Check:** App reads the `team_members` node in the database. If the user's UID exists, they enter the dashboard. If not, they get an "Unauthorized Access" error and are logged out.
+
+**3. Data Structure (Firebase - `team_members` node):**
+
+```json
+{
+  "uid_12345": {
+    "phoneNumber": "+1234567890",
+    "displayName": "Alex Sharma",
+    "role": "admin",
+    "avatarUrl": "https://firebasestorage...",
+    "isActive": true
+  }
+}
+
+```
+
+---
+
+### Module 2: Shared Layout & Team Presence
+
+**Overview:** The foundational shell of the app that holds the navigation, the global state, and shows who else is actively working.
+
+**1. UI/UX Components (React):**
+
+* `Sidebar.jsx`: Left-aligned vertical menu containing links: "Task Board", "Daily Schedule", "Milestone Journey". Features active-state styling (highlighted when selected).
+* `TopHeader.jsx`: Contains the global search bar, the Notification Bell (from Module 7), and the Team Presence avatars.
+* `GlobalDatePicker.jsx`: The "SlothUI" inspired custom calendar popover. Allows the user to select a specific Day, Month, or Year to filter the active views.
+
+**2. React State Management (Zustand/Context):**
+
+* `currentUser`: Object containing the logged-in user's details.
+* `globalDateRange`: `{ start: Date, end: Date, viewType: 'day' | 'month' | 'year' }`. When this changes, Modules 4 and 5 listen and re-render their data automatically.
+
+---
+
+### Module 3: Collaborative Multi-Day Task Management (The Board)
+
+**Overview:** Inspired by the "Tasks Management UI". This is strictly for complex, multi-day work. It tracks progress via Status, not by exact hours.
+
+**1. UI/UX Components (React):**
+
+* `TaskBoard.jsx`: A grid or Kanban board grouped by Status columns (To-Do, In-Progress, Review, Done).
+* `TaskCard.jsx`: Displays Task Title, Priority Badge (color-coded), due date, and small overlapping avatars of Assignees. Shows a 🔒 icon if it is blocked by another task.
+* `TaskDetailModal.jsx`: A large overlay containing:
+* **Main Info Tab:** Title input, rich-text description, Status dropdown.
+* **Sub-Tasks Checklist:** Input to add small items with checkboxes.
+* **Blockers Selector:** Dropdown to select other active tasks that must be finished before this one.
+* **Attachments Area:** Drag-and-drop zone for uploading images.
+* **Audit Trail & Comments (Sidebar):** A scrollable feed combining automated system logs ("Alex changed status to In Progress") and manual user chat messages.
+
+
+
+**2. Data Structure (Firebase - `multi_day_tasks` node):**
+
+```json
+{
+  "task_8899": {
+    "title": "Design Landing Page",
+    "description": "Create the main hero section...",
+    "status": "in-progress", 
+    "priority": "high",
+    "dueDate": "2026-03-15T23:59:59Z",
+    "assignees": ["uid_12345", "uid_67890"],
+    "blockedBy": ["task_1122"], 
+    "subTasks": [
+      { "id": "sub_1", "text": "Wireframes", "isDone": true },
+      { "id": "sub_2", "text": "High-fidelity UI", "isDone": false }
+    ],
+    "attachments": ["url_to_image_1", "url_to_image_2"],
+    "historyFeed": [
+      { "type": "system", "text": "Task created", "by": "uid_12345", "timestamp": 1709420000 },
+      { "type": "comment", "text": "I'll start this tomorrow.", "by": "uid_67890", "timestamp": 1709425000 }
+    ]
+  }
+}
+
+```
+
+---
+
+### Module 4: Strict Daily Schedule Timeline (The Gantt)
+
+**Overview:** Inspired by the "Limeflight SaaS" timeline. This strictly handles *today's* hourly schedule. It completely ignores Module 3's data.
+
+**1. UI/UX Components (React):**
+
+* `DailyGanttGrid.jsx`: A massive grid. X-Axis represents hours (00:00 to 23:59). Y-Axis represents the Team Members (one row per person).
+* `TimeBlockBar.jsx`: A colored horizontal div representing the task. Width is calculated by `endTime - startTime`.
+* `WorkloadHeatmap.jsx`: A small dynamic circle next to the Y-Axis names. Green (< 6 hrs scheduled), Yellow (6-8 hrs), Red (> 8 hrs).
+* `QuickScheduleModal.jsx`: A simplified form strictly asking for: Title, Start Time, End Time, and Assignee.
+
+**2. User Flow & Interactions:**
+
+* User selects "March 2, 2026" in the Header Date Picker.
+* Grid loads all schedule blocks for that specific day.
+* User can click and drag horizontally on an empty grid space in "Alex's" row to instantly create a new 2-hour Time Block assigned to Alex.
+
+**3. Data Structure (Firebase - `daily_schedule` node):**
+
+```json
+{
+  "schedule_5566": {
+    "title": "Client Pitch Deck Review",
+    "date": "2026-03-02",
+    "startTime": "10:00",
+    "endTime": "11:30",
+    "assigneeUid": "uid_12345",
+    "colorHex": "#3B82F6"
+  }
+}
+
+```
+
+---
+
+### Module 5: Interactive Drill-Down Milestones (The Journey)
+
+**Overview:** The visual track record for long-term group goals. Features the clickable zoom logic (Year -> Month -> Day).
+
+**1. UI/UX Components (React):**
+
+* `MilestonePath.jsx`: The central visual SVG line.
+* `MilestoneNode.jsx`: The alternating colored circles. They pulse slightly on hover.
+* `BreadcrumbNav.jsx`: Text at the top left (e.g., `Home / 2026 / March`). Clicking "2026" zooms the view back out.
+* `MilestoneFormModal.jsx`: Form asking for Title, Target Date (Year, Month, Day), and Node Color.
+
+**2. The Drill-Down Logic & State:**
+
+* **State Level 1 (Yearly):** UI fetches all unique years from DB. Draws 3 nodes: [2024] --- [2025] --- [2026].
+* **Action:** User clicks [2026]. State changes depth to "Monthly".
+* **State Level 2 (Monthly):** UI fetches milestones where `targetYear == 2026`. Draws 12 nodes [Jan] --- [Feb] --- [Mar].
+* **Action:** User clicks [Mar]. State changes depth to "Daily".
+* **State Level 3 (Daily):** UI draws nodes for exact dates in March that contain milestones (e.g., [Mar 15: Beta Launch] --- [Mar 28: Marketing Live]).
+
+**3. Data Structure (Firebase - `milestones` node):**
+
+```json
+{
+  "milestone_9900": {
+    "title": "Beta App Launch",
+    "description": "Release V1 to testing group.",
+    "targetYear": 2026,
+    "targetMonth": 3,
+    "targetDay": 15,
+    "ownerUid": "uid_67890",
+    "nodeColor": "#10B981"
+  }
+}
+
+```
+
+---
+
+### Module 6: Centralized Firebase Services
+
+**Overview:** The "headless" utility files that handle all backend communication so your UI components stay clean.
+
+**1. Service Files (JavaScript):**
+
+* `firebaseConfig.js`: Initializes the app with your API keys.
+* `authService.js`: Contains `sendOtp(phone)`, `verifyOtp(code)`, and `logout()`.
+* `dbService.js`: Contains specialized listener functions to sync the group timeline instantly:
+* `subscribeToMultiDayTasks(callback)`
+* `subscribeToDailySchedule(date, callback)`
+* `subscribeToMilestones(year, month, callback)`
+
+
+* `storageService.js`: Contains `uploadTaskImage(file)` which returns the public URL to save into Module 3.
+
+---
+
+### Module 7: Team Real-Time Notifications
+
+**Overview:** The alert system ensuring everyone knows when global data changes.
+
+**1. UI/UX Components (React):**
+
+* `NotificationToast.jsx`: A small popup library (using `react-hot-toast` or similar) that slides in from the bottom right.
+* `ActivityFeedDropdown.jsx`: Opens when clicking the Bell icon. Shows a list of recent events. Unread items have a blue background.
+
+**2. Logic Flow:**
+
+1. Firebase `dbService.js` listens for `child_added` or `child_changed` on all databases.
+2. If `task_8899` status changes to "Done", a cloud function (or client-side logic) writes a record to the `notifications` node.
+3. Every connected user's app sees the new notification.
+4. If `notification.actorUid !== currentUser.uid`, the app triggers a Toast Popup: *"Alex marked 'Design Landing Page' as Done"*.
+
+**3. Data Structure (Firebase - `notifications` node):**
+
+```json
+{
+  "notif_111": {
+    "message": "Alex marked 'Design Landing Page' as Done",
+    "actorUid": "uid_12345",
+    "targetModule": "board",
+    "targetId": "task_8899",
+    "timestamp": 1709426000,
+    "readByUids": ["uid_67890"] 
+  }
+}
