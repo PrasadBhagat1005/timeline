@@ -1,10 +1,11 @@
 import { useMemo, useState, useEffect } from 'react';
 import useBoardStore from '../../store/useBoardStore';
-import { Network, Search, AlertCircle, Lock, MessageSquare, Clock, CheckSquare, Paperclip, User2 } from 'lucide-react';
+import { Network, AlertCircle, Lock, MessageSquare, Clock, CheckSquare, Paperclip, User2 } from 'lucide-react';
 import { format } from 'date-fns';
 import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
 import useAuthStore from '../../store/useAuthStore';
 import useNotificationStore from '../../store/useNotificationStore';
+import useProfileStore from '../../store/useProfileStore';
 import AuditTrailSidebar from '../dashboard/AuditTrailSidebar';
 
 export default function TaskBoard() {
@@ -13,9 +14,25 @@ export default function TaskBoard() {
     const isLoading = useBoardStore(state => state.isLoading);
     const updateTask = useBoardStore(state => state.updateTask);
     const sendNotification = useNotificationStore(state => state.sendNotification);
+    const profiles = useProfileStore(state => state.profiles);
     const { user } = useAuthStore();
 
-    const [searchQuery, setSearchQuery] = useState('');
+    // Resolve display name from phone number
+    const getDisplayName = (phone) => {
+        if (phone === user?.phoneNumber && user?.displayName) return user.displayName;
+        const match = Object.values(profiles).find(p => p.phoneNumber === phone);
+        if (match?.displayName) return match.displayName;
+        const digits = phone?.replace(/\D/g, '') || '';
+        return digits.length >= 4 ? `User •${digits.slice(-4)}` : phone;
+    };
+
+    const getInitials = (name) => {
+        const parts = name.trim().split(' ').filter(Boolean);
+        return parts.length >= 2
+            ? (parts[0][0] + parts[parts.length - 1][0]).toUpperCase()
+            : name.substring(0, 2).toUpperCase();
+    };
+
     const [isBrowser, setIsBrowser] = useState(false);
     const [selectedAuditTask, setSelectedAuditTask] = useState(null);
 
@@ -43,7 +60,7 @@ export default function TaskBoard() {
         });
 
         return board;
-    }, [tasks, searchQuery]);
+    }, [tasks]);
 
     const onDragEnd = async (result) => {
         const { source, destination, draggableId } = result;
@@ -102,14 +119,6 @@ export default function TaskBoard() {
                     </p>
                 </div>
 
-                <div className="flex bg-card border border-border rounded-md px-3 py-2 items-center min-w-[300px] shadow-sm">
-                    <Search className="w-4 h-4 text-muted-foreground mr-2" />
-                    <input
-                        type="text"
-                        placeholder="Search all tasks..."
-                        className="bg-transparent border-none text-sm focus:outline-none w-full"
-                    />
-                </div>
             </div>
 
             {/* Kanban Columns */}
@@ -159,8 +168,15 @@ export default function TaskBoard() {
                                                             {/* Top Accent line based on priority */}
                                                             <div className={`absolute top-0 left-0 right-0 h-1 ${task.priority === 'High' ? 'bg-gradient-to-r from-red-500 to-rose-400' : task.priority === 'Medium' ? 'bg-gradient-to-r from-amber-500 to-amber-400' : 'bg-gradient-to-r from-slate-400 to-slate-300'}`} />
 
+                                                            {/* Cover Image */}
+                                                            {task.image && (
+                                                                <div className="w-full h-28 mb-3 mt-1 rounded-md overflow-hidden shrink-0 border border-border/50 bg-accent/10 relative group-hover:shadow-sm transition-all">
+                                                                    <img src={task.image} alt={task.title} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700 ease-out" />
+                                                                </div>
+                                                            )}
+
                                                             {/* Header row: Priority, Lock, Date */}
-                                                            <div className="flex justify-between items-start mb-3 mt-1">
+                                                            <div className={`flex justify-between items-start mb-3 ${!task.image ? 'mt-1' : ''}`}>
                                                                 <div className="flex items-center gap-1.5">
                                                                     <span className={`text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md ${task.priority === 'High' ? 'bg-red-500/10 text-red-600 dark:text-red-400' : task.priority === 'Medium' ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400' : 'bg-slate-500/10 text-slate-600 dark:text-slate-400'}`}>
                                                                         {task.priority || 'Normal'}
@@ -224,24 +240,30 @@ export default function TaskBoard() {
                                                                 </div>
                                                             </div>
 
-                                                            {/* Footer: Assignees overlap */}
+                                                            {/* Footer: Assignees */}
                                                             <div className="flex items-center justify-between border-t border-border/50 pt-3 mt-auto">
                                                                 <span className="text-[9px] uppercase tracking-wider font-semibold text-muted-foreground/70">Assignees</span>
                                                                 {task.assignees?.length > 0 ? (
-                                                                    <div className="flex -space-x-1.5 overflow-hidden">
-                                                                        {task.assignees.slice(0, 3).map((a, i) => (
-                                                                            <div key={i} className="inline-block h-6 w-6 rounded-full ring-2 ring-card bg-primary/10 flex items-center justify-center text-[9px] font-bold text-primary border border-primary/20">
-                                                                                {a.replace(/[^0-9]/g, '').slice(-2)}
-                                                                            </div>
-                                                                        ))}
-                                                                        {task.assignees.length > 3 && (
-                                                                            <div className="inline-block h-6 w-6 rounded-full ring-2 ring-card bg-muted flex items-center justify-center text-[9px] font-bold text-muted-foreground border border-border">
-                                                                                +{task.assignees.length - 3}
-                                                                            </div>
+                                                                    <div className="flex items-center gap-1.5 flex-wrap justify-end">
+                                                                        {task.assignees.slice(0, 2).map((a, i) => {
+                                                                            const name = getDisplayName(a);
+                                                                            const initials = getInitials(name);
+                                                                            const firstName = name.split(' ')[0];
+                                                                            return (
+                                                                                <div key={i} className="flex items-center gap-1 bg-accent/40 rounded-full pr-2 pl-0.5 py-0.5 border border-border/50" title={a}>
+                                                                                    <div className="h-5 w-5 rounded-full bg-primary/10 flex items-center justify-center text-[8px] font-bold text-primary border border-primary/20 shrink-0">
+                                                                                        {initials}
+                                                                                    </div>
+                                                                                    <span className="text-[10px] font-medium text-foreground">{firstName}</span>
+                                                                                </div>
+                                                                            );
+                                                                        })}
+                                                                        {task.assignees.length > 2 && (
+                                                                            <span className="text-[10px] text-muted-foreground font-medium bg-accent px-1.5 py-0.5 rounded-md">+{task.assignees.length - 2}</span>
                                                                         )}
                                                                     </div>
                                                                 ) : (
-                                                                    <div className="h-6 w-6 rounded-full border border-dashed border-border/70 flex items-center justify-center text-muted-foreground/50 bg-accent/20">
+                                                                    <div className="h-6 w-6 rounded-full border border-dashed border-border flex items-center justify-center text-muted-foreground/50 bg-accent/20">
                                                                         <User2 className="w-3 h-3" />
                                                                     </div>
                                                                 )}

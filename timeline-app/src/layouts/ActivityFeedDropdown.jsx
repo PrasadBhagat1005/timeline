@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { Bell, Check, Info, Target, CalendarDays, Map } from 'lucide-react';
 import useNotificationStore from '../store/useNotificationStore';
 import useAuthStore from '../store/useAuthStore';
+import useProfileStore from '../store/useProfileStore';
 import { formatDistanceToNow } from 'date-fns';
 import { useNavigate } from 'react-router-dom';
 
@@ -15,9 +16,23 @@ export default function ActivityFeedDropdown() {
     const getUnreadCount = useNotificationStore(state => state.getUnreadCount);
     const markAsRead = useNotificationStore(state => state.markAsRead);
     const markAllAsRead = useNotificationStore(state => state.markAllAsRead);
+    const profiles = useProfileStore(state => state.profiles);
 
-    const unreadCount = getUnreadCount(user?.uid || user?.phoneNumber); // Assuming uid or phoneNumber is used as actor
+    const unreadCount = getUnreadCount(user?.uid || user?.phoneNumber);
     const userIdentifier = user?.uid || user?.phoneNumber;
+
+    // Helper to replace phone numbers in notification messages with actual names
+    const formatMessage = (message) => {
+        if (!message) return '';
+        // Look for typical phone number patterns like "+911234567890" or "911234567890"
+        return message.replace(/\+?\d{8,15}/g, (match) => {
+            if (match === user?.phoneNumber && user?.displayName) return user.displayName;
+            const profileMatch = Object.values(profiles).find(p => p.phoneNumber === match);
+            if (profileMatch?.displayName) return profileMatch.displayName;
+            // Fallback: format obscure digits if no match
+            return `User •${match.slice(-4)}`;
+        });
+    };
 
     // Handle click outside to close
     useEffect(() => {
@@ -108,7 +123,7 @@ export default function ActivityFeedDropdown() {
                                         </div>
                                         <div className="flex flex-col flex-1">
                                             <p className="text-sm text-foreground/90 leading-snug">
-                                                {notif.message}
+                                                {formatMessage(notif.message)}
                                             </p>
                                             <span className="text-[10px] text-muted-foreground mt-1 font-medium">
                                                 {formatDistanceToNow(new Date(notif.timestamp), { addSuffix: true })}

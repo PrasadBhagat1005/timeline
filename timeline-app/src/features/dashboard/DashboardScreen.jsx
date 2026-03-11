@@ -2,7 +2,9 @@ import { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import useAuthStore from '../../store/useAuthStore';
 import useBoardStore from '../../store/useBoardStore';
+import useProfileStore from '../../store/useProfileStore';
 import { Plus, ListTodo, LayoutGrid, Settings2, MoreHorizontal, User2 } from 'lucide-react';
+import GlobalSearch from '../../layouts/GlobalSearch';
 import TaskModal from './TaskModal';
 import AuditTrailSidebar from './AuditTrailSidebar';
 import { format } from 'date-fns';
@@ -11,6 +13,7 @@ export default function DashboardScreen() {
     const { user } = useAuthStore();
     const tasks = useBoardStore(state => state.tasks);
     const isLoading = useBoardStore(state => state.isLoading);
+    const { getDisplayName = (phone) => phone || 'Unknown', getProfile = () => null, getInitials = () => '' } = useProfileStore();
     const navigate = useNavigate();
 
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -38,7 +41,7 @@ export default function DashboardScreen() {
     return (
         <div className="p-4 sm:p-8 w-full max-w-7xl mx-auto h-full flex flex-col overflow-hidden">
             {/* Header Section */}
-            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-8 gap-4 flex-shrink-0">
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-4 gap-4 flex-shrink-0">
                 <div className="flex items-center gap-6">
                     <div>
                         <h1 className="text-3xl font-bold tracking-tight text-foreground">Active Tasks</h1>
@@ -75,6 +78,13 @@ export default function DashboardScreen() {
                 </div>
             </div>
 
+            {/* Search Bar Container */}
+            <div className="mb-6 flex justify-center w-full">
+                <div className="w-full max-w-xl">
+                    <GlobalSearch />
+                </div>
+            </div>
+
             {/* Table Container */}
             <div className="flex-1 overflow-auto custom-scrollbar bg-card border border-border rounded-xl shadow-sm relative">
 
@@ -102,7 +112,7 @@ export default function DashboardScreen() {
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-border/60">
-                            {tasks.map(task => {
+                            {tasks.filter(t => t.status !== 'Done').map(task => {
                                 // Calculate subtask progress
                                 let progressPercent = 0;
                                 if (task.subtasks?.length > 0) {
@@ -132,7 +142,7 @@ export default function DashboardScreen() {
                                 return (
                                     <tr
                                         key={task.id}
-                                        className={`hover:bg-accent/40 group transition-colors relative cursor-pointer border-l-4 ${edgeColor}`}
+                                        className={`hover: bg - accent / 40 group transition - colors relative cursor - pointer border - l - 4 ${edgeColor} `}
                                         onClick={() => handleEditTask(task)}
                                     >
                                         <td className="py-4 px-6">
@@ -154,11 +164,11 @@ export default function DashboardScreen() {
                                         {/* Subtasks bar */}
                                         <td className="py-4 px-6">
                                             {task.subtasks?.length > 0 ? (
-                                                <div className="flex items-center gap-2 max-w-[120px]" title={`${progressPercent}%`}>
+                                                <div className="flex items-center gap-2 max-w-[120px]" title={`${progressPercent}% `}>
                                                     <div className="h-1.5 flex-1 bg-accent rounded-full overflow-hidden">
                                                         <div
-                                                            className={`h-full rounded-full transition-all duration-500 ${progressPercent === 100 ? 'bg-green-500' : 'bg-primary'}`}
-                                                            style={{ width: `${progressPercent}%` }}
+                                                            className={`h - full rounded - full transition - all duration - 500 ${progressPercent === 100 ? 'bg-green-500' : 'bg-primary'} `}
+                                                            style={{ width: `${progressPercent}% ` }}
                                                         />
                                                     </div>
                                                 </div>
@@ -169,24 +179,36 @@ export default function DashboardScreen() {
 
                                         {/* Priority */}
                                         <td className="py-4 px-6">
-                                            <span className={`px-2 py-0.5 rounded text-[11px] font-bold tracking-wide uppercase ${prioBg}`}>
+                                            <span className={`px - 2 py - 0.5 rounded text - [11px] font - bold tracking - wide uppercase ${prioBg} `}>
                                                 {task.priority || "Normal"}
                                             </span>
                                         </td>
 
-                                        {/* Assigned To */}
+                                        {/* Assigned To — shows real name */}
                                         <td className="py-4 px-6">
                                             {task.assignees?.length > 0 ? (
-                                                <div className="flex -space-x-2 overflow-hidden py-1">
-                                                    {task.assignees.slice(0, 3).map((a, i) => (
-                                                        <div key={i} className="inline-block h-6 w-6 rounded-full ring-2 ring-card bg-primary/10 flex items-center justify-center text-[9px] font-bold text-primary border border-primary/20" title={a}>
-                                                            {a.replace(/[^0-9]/g, '').slice(-2)}
-                                                        </div>
-                                                    ))}
-                                                    {task.assignees.length > 3 && (
-                                                        <div className="inline-block h-6 w-6 rounded-full ring-2 ring-card bg-muted flex items-center justify-center text-[9px] font-bold text-muted-foreground border border-border">
-                                                            +{task.assignees.length - 3}
-                                                        </div>
+                                                <div className="flex items-center gap-2 flex-wrap">
+                                                    {task.assignees.slice(0, 2).map((a, i) => {
+                                                        const name = getDisplayName(a);
+                                                        const initials = getInitials(name);
+                                                        const firstName = name.split(' ')[0];
+                                                        const profileData = getProfile(a);
+
+                                                        return (
+                                                            <div key={i} className="flex items-center gap-1.5" title={a}>
+                                                                {profileData && profileData.photoURL ? (
+                                                                    <img src={profileData.photoURL} alt={firstName} className="h-6 w-6 rounded-full object-cover border border-border shadow-sm shrink-0" />
+                                                                ) : (
+                                                                    <div className="h-6 w-6 rounded-full bg-primary/10 flex items-center justify-center text-[9px] font-bold text-primary border border-primary/20 shrink-0">
+                                                                        {initials}
+                                                                    </div>
+                                                                )}
+                                                                <span className="text-xs font-medium text-foreground">{firstName}</span>
+                                                            </div>
+                                                        );
+                                                    })}
+                                                    {task.assignees.length > 2 && (
+                                                        <span className="text-xs text-muted-foreground">+{task.assignees.length - 2}</span>
                                                     )}
                                                 </div>
                                             ) : (
@@ -198,9 +220,9 @@ export default function DashboardScreen() {
 
                                         {/* Due Date */}
                                         <td className="py-4 px-6">
-                                            {task.dueDate ? (
+                                            {task.date ? (
                                                 <span className="text-xs font-medium text-muted-foreground whitespace-nowrap">
-                                                    {format(new Date(task.dueDate), 'MMM d, yyyy')}
+                                                    {format(new Date(task.date), 'MMM d, yyyy')}
                                                 </span>
                                             ) : (
                                                 <span className="text-muted-foreground/40 text-xs">—</span>
@@ -209,7 +231,7 @@ export default function DashboardScreen() {
 
                                         {/* Status */}
                                         <td className="py-4 px-6">
-                                            <span className={`px-2 py-1 rounded-md text-xs font-bold flex items-center gap-1.5 w-fit ${statusBg}`}>
+                                            <span className={`px - 2 py - 1 rounded - md text - xs font - bold flex items - center gap - 1.5 w - fit ${statusBg} `}>
                                                 {task.status}
                                             </span>
                                         </td>

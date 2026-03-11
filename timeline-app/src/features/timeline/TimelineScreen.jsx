@@ -2,97 +2,148 @@ import { useState, useMemo, useEffect } from 'react';
 import useAuthStore from '../../store/useAuthStore';
 import useDateStore from '../../store/useDateStore';
 import useScheduleStore from '../../store/useScheduleStore';
-import { Plus, User2 } from 'lucide-react';
+import useBoardStore from '../../store/useBoardStore';
+import useProfileStore from '../../store/useProfileStore';
+import { Plus, User2, Edit2 } from 'lucide-react';
 import QuickScheduleModal from './QuickScheduleModal';
+import TaskModal from '../dashboard/TaskModal';
 import { getTimelineBarStyles, timeToPercent } from '../../lib/utils';
-import { format } from 'date-fns';
+import { format, startOfWeek, endOfWeek, isWithinInterval, addDays } from 'date-fns';
 
 export default function TimelineScreen() {
     const { user } = useAuthStore();
     const currentDate = useDateStore(state => state.currentDate);
-    const tasks = useScheduleStore(state => state.schedules);
-    const isLoading = useScheduleStore(state => state.isLoading);
+
+    const schedules = useScheduleStore(state => state.schedules);
+    const isSchedulesLoading = useScheduleStore(state => state.isLoading);
+
+    const boardTasks = useBoardStore(state => state.tasks);
+    const isBoardLoading = useBoardStore(state => state.isLoading);
+
+    const profiles = useProfileStore(state => state.profiles);
 
     const [isModalOpen, setIsModalOpen] = useState(false);
-    const [modalData, setModalData] = useState({ assignee: null, time: null });
-    const [currentTime, setCurrentTime] = useState(new Date());
+    const [modalData, setModalData] = useState({ assignee: null, date: null, task: null });
 
-    // Only update the "Now" line every minute
-    useEffect(() => {
-        const timer = setInterval(() => setCurrentTime(new Date()), 60000);
-        return () => clearInterval(timer);
-    }, []);
+    // For editing heavy tasks that originated from the task board
+    const [isTaskModalOpen, setIsTaskModalOpen] = useState(false);
+    const [selectedBoardTask, setSelectedBoardTask] = useState(null);
 
     const targetDateISO = format(currentDate, 'yyyy-MM-dd');
     const displayDate = format(currentDate, 'MMMM d, yyyy');
-    const isToday = targetDateISO === format(new Date(), 'yyyy-MM-dd');
-    const nowPercent = isToday ? timeToPercent(format(currentTime, 'HH:mm')) : -1;
 
-    // Only tasks for this day THAT HAVE BOTH a Start and End time appear on the timeline.
+    // Use 24-hour horizontal view for the targeted date
+    const hours = Array.from({ length: 24 }, (_, i) => i);
+
+    // Tasks that fall into the single focused day
     const timelineTasks = useMemo(() => {
-        return (tasks || []).filter(t => t.date === targetDateISO && t.startTime && t.endTime);
-    }, [tasks, targetDateISO]);
+        const mappedBoardTasks = (boardTasks || []).map(t => ({ ...t, isBoardTask: true }));
+        const unifiedTasks = [...(schedules || []), ...mappedBoardTasks];
+        return unifiedTasks.filter(t => t.date === targetDateISO);
+    }, [schedules, boardTasks, targetDateISO]);
+
+    // Gather tasks for the *entire week* to calculate the Capacity Heatmap
+    const weeklyTasks = useMemo(() => {
+        const mappedBoardTasks = (boardTasks || []).map(t => ({ ...t, isBoardTask: true }));
+        const unifiedTasks = [...(schedules || []), ...mappedBoardTasks];
+
+        const weekStart = startOfWeek(currentDate, { weekStartsOn: 1 }); // Monday start
+        const weekEnd = endOfWeek(currentDate, { weekStartsOn: 1 });
+
+        return unifiedTasks.filter(t => {
+            if (!t.date || !t.startTime || !t.endTime) return false;
+            const taskDate = new Date(t.date);
+            return isWithinInterval(taskDate, { start: weekStart, end: weekEnd });
+        });
+    }, [schedules, boardTasks, currentDate]);
 
     // Parse the allowed numbers to generate "Team Avatars" layout
     const envNumbers = import.meta.env.VITE_APPROVED_PHONE_NUMBERS || "";
-    const teamList = envNumbers ? envNumbers.split(',').map(n => n.trim()) : [];
+    let teamList = envNumbers ? envNumbers.split(',').map(n => n.trim()) : [];
 
-    // Group tasks by assignee for the Y-Axis and calculate workload
+    // Safety Net: If the user is authenticated, guarantee their exact formatted number has a row in the Timeline Gantt
+    if (user?.phoneNumber && !teamList.includes(user.phoneNumber)) {
+        teamList.push(user.phoneNumber);
+    }
+
+    // Helper: get a friendly display label from a phone number
+    const getDisplayInfo = (phone) => {
+        // Current user: use their actual Firebase Auth profile
+        if (phone === user?.phoneNumber) {
+            return {
+                displayName: user.displayName || 'You',
+                photoURL: user.photoURL || null,
+                initials: user.displayName ? user.displayName.substring(0, 2).toUpperCase() : 'ME'
+            };
+        }
+        // Other users: look them up in the synced profiles map
+        const profile = Object.values(profiles).find(p => p.phoneNumber === phone);
+        if (profile?.displayName) {
+            return {
+                displayName: profile.displayName,
+                photoURL: profile.photoURL || null,
+                initials: profile.displayName.substring(0, 2).toUpperCase()
+            };
+        }
+        // Fallback: format phone nicely e.g. "+91 •••• 8765"
+        const digits = phone.replace(/[^0-9]/g, '');
+        const last4 = digits.slice(-4);
+        const countryCode = phone.startsWith('+') ? phone.split('').slice(0, 3).join('') : '';
+        return {
+            displayName: countryCode ? `${countryCode} •••• ${last4}` : `••••${last4}`,
+            photoURL: null,
+            initials: last4.slice(-2)
+        };
+    };
+
+    // Group tasks by assignee for the Y-Axis and calculate daily & weekly workload
     const groupedTasks = useMemo(() => {
         const groups = teamList.map(member => {
             const memberTasks = timelineTasks.filter(t => t.assignees?.includes(member));
+            const memberWeeklyTasks = weeklyTasks.filter(t => t.assignees?.includes(member));
 
-            // Calculate total hours exactly
-            let totalMinutes = 0;
+            let totalDailyMinutes = 0;
             memberTasks.forEach(t => {
                 const start = timeToPercent(t.startTime);
                 const end = timeToPercent(t.endTime);
-                if (end > start) {
-                    totalMinutes += ((end - start) / 100) * 1440;
-                }
+                if (end > start) totalDailyMinutes += ((end - start) / 100) * 1440;
             });
-            const workloadHours = totalMinutes / 60;
+
+            let totalWeeklyMinutes = 0;
+            memberWeeklyTasks.forEach(t => {
+                const start = timeToPercent(t.startTime);
+                const end = timeToPercent(t.endTime);
+                if (end > start) totalWeeklyMinutes += ((end - start) / 100) * 1440;
+            });
 
             return {
                 assignee: member,
                 tasks: memberTasks,
-                workloadHours
+                workloadHours: totalDailyMinutes / 60,
+                weeklyWorkloadHours: totalWeeklyMinutes / 60,
+                displayInfo: getDisplayInfo(member)
             };
         });
 
         const unassignedTasks = timelineTasks.filter(t => !t.assignees || t.assignees.length === 0);
         if (unassignedTasks.length > 0) {
-            groups.push({ assignee: 'Unassigned', tasks: unassignedTasks, workloadHours: 0 });
+            groups.push({ assignee: 'Unassigned', tasks: unassignedTasks, workloadHours: 0, weeklyWorkloadHours: 0, displayInfo: null });
         }
         return groups;
-    }, [timelineTasks, teamList]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [timelineTasks, weeklyTasks, teamList, profiles, user]);
 
     const handleCreateTask = () => {
-        setModalData({ assignee: null, time: null });
+        setModalData({ assignee: null, date: targetDateISO, task: null });
         setIsModalOpen(true);
     };
 
-    const handleGridClick = (e, assignee) => {
-        // Calculate the relative X coordinate of the click within the row
-        const rect = e.currentTarget.getBoundingClientRect();
-        const clickX = e.clientX - rect.left;
-        const totalWidth = rect.width;
-
-        // Map the X pixel coordinate to a 24-hour time block
-        const percentage = clickX / totalWidth;
-        const clickedHour = Math.floor(percentage * 24);
-
-        // Format to HH:00
-        const formattedTime = `${clickedHour.toString().padStart(2, '0')}:00`;
-
-        setModalData({ assignee, time: formattedTime });
+    const handleGridClick = (e, assignee, dateIso) => {
+        setModalData({ assignee, date: dateIso, task: null });
         setIsModalOpen(true);
     };
 
-    // Generate 24 hours of column markers
-    const hours = Array.from({ length: 24 }, (_, i) => i);
-
-    if (isLoading) {
+    if (isSchedulesLoading || isBoardLoading) {
         return (
             <div className="flex-1 flex items-center justify-center min-h-[50vh]">
                 <div className="animate-spin w-8 h-8 border-4 border-primary border-t-transparent rounded-full" />
@@ -101,7 +152,7 @@ export default function TimelineScreen() {
     }
 
     return (
-        <div className="p-4 sm:p-8 w-full max-w-[1600px] mx-auto overflow-hidden flex flex-col h-full">
+        <div className="p-4 sm:p-8 w-full max-w-[1600px] mx-auto flex flex-col" style={{ minHeight: '100%' }}>
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 gap-4 flex-shrink-0">
                 <div>
                     <h1 className="text-3xl font-bold tracking-tight text-foreground">Team Schedule Gantt</h1>
@@ -119,20 +170,24 @@ export default function TimelineScreen() {
                 </button>
             </div>
 
-            {/* Gantt Chart Container */}
-            <div className="flex-1 border border-border rounded-xl bg-card overflow-hidden flex flex-col relative shadow-sm min-h-[500px]">
-                {/* Scrollable Area Wrapping Both Header and Content */}
-                <div className="flex-1 overflow-auto custom-scrollbar relative">
-                    <div className="min-w-[1440px] sm:min-w-full flex flex-col relative min-h-full">
-                        {/* Header Row: Blank top-left corner + 24 Hour timeline */}
-                        <div className="flex bg-accent/40 border-b border-border z-30 sticky top-0">
-                            <div className="w-[200px] border-r border-border shrink-0 bg-accent/40 backdrop-blur z-40 p-3 flex items-center shadow-[2px_0_5px_-2px_rgba(0,0,0,0.05)] sticky left-0">
+            {/* Gantt Chart Container — 5-day view fits on one screen */}
+            <div className="border border-border rounded-xl bg-card flex flex-col relative shadow-sm" style={{ minHeight: 420 }}>
+                <div className="flex-1 overflow-x-auto overflow-y-hidden block custom-scrollbar relative">
+                    <div className="w-[2120px] min-w-[2120px] flex flex-col min-h-full">
+                        {/* Sticky Header Row: Team Member label + 5 dates */}
+                        <div className="flex bg-accent/40 border-b border-border z-40 sticky top-0">
+                            {/* Sticky left name label */}
+                            <div className="w-[200px] min-w-[200px] border-r border-border shrink-0 bg-accent/40 backdrop-blur z-50 p-3 flex items-center shadow-sm sticky left-0">
                                 <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Team Member</span>
                             </div>
-                            <div className="flex-1 flex relative">
-                                {hours.map(hour => (
-                                    <div key={hour} className="flex-1 border-r border-border/50 text-[10px] text-muted-foreground font-semibold flex items-center justify-center relative min-w-[60px] h-12 bg-accent/40">
-                                        {hour === 0 ? '12 AM' : hour < 12 ? `${hour} AM` : hour === 12 ? '12 PM' : `${hour - 12} PM`}
+                            {/* 24 Hour Columns wrapper -> allows horizontal scrolling for exactly 1920px */}
+                            <div className="flex w-[1920px] min-w-[1920px] shrink-0">
+                                {hours.map(h => (
+                                    <div
+                                        key={h}
+                                        className={`w-[80px] min-w-[80px] shrink-0 border-r border-border/50 text-[10px] font-bold flex items-center justify-center h-12 bg-accent/40 text-muted-foreground`}
+                                    >
+                                        {h === 0 ? '12 AM' : h < 12 ? `${h} AM` : h === 12 ? '12 PM' : `${h - 12} PM`}
                                     </div>
                                 ))}
                             </div>
@@ -140,89 +195,95 @@ export default function TimelineScreen() {
 
                         {/* Content Rows */}
                         <div className="flex flex-col pb-10 relative flex-1">
-                            {/* Background Grid Lines (Span full height behind rows) */}
-                            <div className="absolute top-0 bottom-0 left-[200px] right-0 flex pointer-events-none z-0">
-                                {hours.map(hour => (
-                                    <div key={hour} className="flex-1 border-r border-dashed border-border/30 h-full min-w-[60px]" />
-                                ))}
-                            </div>
-
-                            {/* "Now" Vertical Marker */}
-                            {isToday && nowPercent >= 0 && (
-                                <div
-                                    className="absolute top-0 bottom-0 w-px bg-blue-500 z-30 pointer-events-none border-l border-dashed border-blue-500"
-                                    style={{ left: `calc(200px + ${nowPercent}% * calc(100% - 200px) / 100)` }}
-                                >
-                                    <div className="absolute -top-3 -translate-x-1/2 bg-blue-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full shadow-md whitespace-nowrap">
-                                        {format(currentTime, 'HH:mm')}
-                                    </div>
-                                    {/* Pulsing dot at the bottom of the line (optional visual flair) */}
-                                    <div className="absolute bottom-4 -translate-x-1/2 w-2 h-2 rounded-full bg-blue-500 animate-ping" />
-                                </div>
-                            )}
-
                             {groupedTasks.length === 0 ? (
                                 <div className="flex items-center justify-center h-[300px] pointer-events-none z-10">
-                                    <p className="text-muted-foreground/60 font-medium">No scheduled tasks on the timeline today.</p>
+                                    <p className="text-muted-foreground/60 font-medium">No scheduled tasks on the timeline.</p>
                                 </div>
                             ) : (
                                 groupedTasks.map((group, index) => (
-                                    <div key={group.assignee} className="flex border-b border-border/50 hover:bg-accent/10 transition-colors group relative z-10">
+                                    <div key={group.assignee} className={`flex w-[2120px] min-w-[2120px] border-b border-border/50 hover:bg-accent/10 transition-colors group`}>
                                         {/* Y-Axis Label */}
-                                        <div className="w-[200px] border-r border-border shrink-0 bg-card group-hover:bg-accent/30 transition-colors p-3 flex items-center gap-3 sticky left-0 z-20 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.05)]">
+                                        <div className={`w-[200px] min-w-[200px] border-r border-border shrink-0 group-hover:bg-accent/30 transition-colors p-3 flex items-center gap-3 sticky left-0 z-40 bg-card`}>
 
-                                            {/* Workload Heatmap Dot */}
-                                            <div
-                                                className={`w-2 h-2 rounded-full shrink-0 shadow-sm ${group.workloadHours > 8 ? 'bg-red-500' :
-                                                    group.workloadHours > 5 ? 'bg-amber-500' :
-                                                        'bg-green-500'
-                                                    }`}
-                                                title={`Workload: ${group.workloadHours.toFixed(1)} hrs`}
-                                            />
-
+                                            {/* Avatar */}
                                             {group.assignee === 'Unassigned' ? (
-                                                <div className="w-8 h-8 rounded-full border border-dashed border-border flex items-center justify-center bg-accent text-muted-foreground">
+                                                <div className="w-8 h-8 rounded-full border border-dashed border-border flex items-center justify-center bg-accent text-muted-foreground shrink-0">
                                                     <User2 className="w-4 h-4" />
                                                 </div>
+                                            ) : group.displayInfo?.photoURL ? (
+                                                <img src={group.displayInfo.photoURL} alt="Avatar" className="w-8 h-8 rounded-full border border-primary/20 shrink-0 object-cover" />
                                             ) : (
                                                 <div className="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center text-[10px] font-bold text-primary border border-primary/20 shrink-0">
-                                                    {group.assignee.replace(/[^0-9]/g, '').slice(-2)}
+                                                    {group.displayInfo?.initials || '??'}
                                                 </div>
                                             )}
+
                                             <div className="flex flex-col w-full overflow-hidden">
-                                                <span className="text-[13px] font-semibold text-foreground truncate">{group.assignee === 'Unassigned' ? 'Unassigned' : group.assignee === user?.phoneNumber ? 'You' : group.assignee}</span>
-                                                <span className="text-[10px] text-muted-foreground font-medium">{group.tasks.length} Task(s)</span>
+                                                <div className="flex items-center justify-between">
+                                                    <span className="text-[13px] font-semibold text-foreground truncate">
+                                                        {group.assignee === 'Unassigned' ? 'Unassigned' : group.displayInfo?.displayName || group.assignee}
+                                                    </span>
+                                                    <button
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            setModalData({ assignee: group.assignee, date: targetDateISO, task: null });
+                                                            setIsModalOpen(true);
+                                                        }}
+                                                        className="opacity-0 group-hover:opacity-100 p-1 hover:bg-primary/10 hover:text-primary rounded text-muted-foreground transition-all shrink-0"
+                                                        title={`Schedule for ${group.assignee}`}
+                                                    >
+                                                        <Plus className="w-3.5 h-3.5" />
+                                                    </button>
+                                                </div>
+                                                <span className="text-[10px] text-muted-foreground font-medium -mt-1">{group.tasks.length} Task(s)</span>
                                             </div>
                                         </div>
 
-                                        {/* Row Data */}
-                                        <div
-                                            className="flex-1 relative min-h-[72px] py-1 cursor-crosshair hover:bg-primary/5"
-                                            onClick={(e) => handleGridClick(e, group.assignee)}
-                                        >
-                                            {group.tasks.map(task => {
-                                                const style = getTimelineBarStyles(task.startTime, task.endTime);
+                                        <div className="relative w-[1920px] min-w-[1920px] shrink-0 flex cursor-crosshair border-r border-border" style={{ minHeight: Math.max(72, group.tasks.length * 40 + 16) }}>
+                                            {/* Background Hour Lines */}
+                                            {hours.map((h) => (
+                                                <div
+                                                    key={h}
+                                                    onClick={(e) => {
+                                                        const hStr = h.toString().padStart(2, '0') + ":00";
+                                                        setModalData({ assignee: group.assignee, date: targetDateISO, task: { startTime: hStr, title: '' } });
+                                                        setIsModalOpen(true);
+                                                    }}
+                                                    className="w-[80px] shrink-0 border-r border-dashed border-border/40 hover:bg-primary/5 transition-colors h-full"
+                                                />
+                                            ))}
+
+                                            {/* Absolute Positioned Tasks in 24h space */}
+                                            {group.tasks.map((task, i) => {
+                                                const pStyle = getTimelineBarStyles(task.startTime || '00:00', task.endTime || '23:59');
+                                                // Simple vertical stacking multiplier to avoid overlap if there are many tasks
+                                                const topOffset = 8 + (i * 36);
+                                                
                                                 return (
                                                     <div
                                                         key={task.id}
-                                                        className={`absolute top-2 bottom-2 rounded-lg border 
-                                                        cursor-pointer hover:ring-2 hover:ring-primary hover:z-30 transition-all 
-                                                        flex flex-col items-start justify-center px-3 overflow-hidden shadow-sm hover:shadow-md group/card
-                                                        ${task.priority === 'High' ? 'bg-red-50 text-red-800 border-red-200 dark:bg-red-900/30 dark:text-red-300 dark:border-red-800' :
-                                                                task.priority === 'Medium' ? 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-900/30 dark:text-amber-300 dark:border-amber-800' :
-                                                                    'bg-blue-50 text-blue-800 border-blue-200 dark:bg-blue-900/30 dark:text-blue-300 dark:border-blue-800'}
-                                                      `}
-                                                        style={style}
-                                                        title={`${task.title} (${task.startTime} - ${task.endTime})`}
-                                                        onClick={(e) => e.stopPropagation()} // Prevent triggering grid click when clicking a task
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            if (task.isBoardTask) {
+                                                                setSelectedBoardTask(task);
+                                                                setIsTaskModalOpen(true);
+                                                            } else {
+                                                                setModalData({ assignee: null, date: null, task });
+                                                                setIsModalOpen(true);
+                                                            }
+                                                        }}
+                                                        style={{ left: `${pStyle.left}px`, width: `${pStyle.width}px`, top: `${topOffset}px`, height: '28px' }}
+                                                        title={`${task.title}\nTime: ${task.startTime || '00:00'} - ${task.endTime || '23:59'}`}
+                                                        className={`absolute p-1 sm:px-2 rounded border text-[10px] sm:text-[11px] font-semibold truncate hover:-translate-y-px transition-transform shadow-sm cursor-pointer group/card flex items-center justify-between z-10
+                                                        ${task.priority === 'High' ? 'bg-red-50 text-red-800 border-red-200 dark:bg-red-900/50 dark:text-red-300 dark:border-red-800/70' :
+                                                                task.priority === 'Medium' ? 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-900/50 dark:text-amber-300 dark:border-amber-800/70' :
+                                                                    'bg-blue-50 text-blue-800 border-blue-200 dark:bg-blue-900/50 dark:text-blue-300 dark:border-blue-800/70'}
+                                                        `}
                                                     >
-                                                        <div className={`absolute left-0 top-0 bottom-0 w-1 ${task.priority === 'High' ? 'bg-red-500' : task.priority === 'Medium' ? 'bg-amber-500' : 'bg-blue-500'}`} />
-                                                        <span className="font-semibold text-[11px] truncate leading-tight ml-1 w-full">{task.title}</span>
-                                                        <span className="text-[9px] font-medium opacity-80 truncate ml-1 w-full hidden sm:block">
-                                                            {task.startTime} - {task.endTime}
-                                                        </span>
+                                                        <span className="truncate pr-1">{task.title}</span>
+                                                        <Edit2 className="w-3 h-3 opacity-0 group-hover/card:opacity-100 shrink-0 text-current absolute right-1.5" />
                                                     </div>
-                                                )
+                                                );
                                             })}
                                         </div>
                                     </div>
@@ -236,10 +297,18 @@ export default function TimelineScreen() {
             {isModalOpen && (
                 <QuickScheduleModal
                     isOpen={isModalOpen}
-                    initialDate={targetDateISO}
+                    initialDate={modalData.date || targetDateISO}
                     initialAssignee={modalData.assignee}
-                    initialTime={modalData.time}
+                    task={modalData.task}
                     onClose={() => setIsModalOpen(false)}
+                />
+            )}
+
+            {isTaskModalOpen && (
+                <TaskModal
+                    isOpen={isTaskModalOpen}
+                    initialData={selectedBoardTask}
+                    onClose={() => setIsTaskModalOpen(false)}
                 />
             )}
         </div>

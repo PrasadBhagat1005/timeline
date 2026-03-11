@@ -1,22 +1,22 @@
 import { useState, useEffect } from 'react';
-import { X, Clock, AlignLeft, User2, MapPin } from 'lucide-react';
+import { X, Clock, AlignLeft, User2, MapPin, Edit } from 'lucide-react';
 import useAuthStore from '../../store/useAuthStore';
 import useDateStore from '../../store/useDateStore';
 import useScheduleStore from '../../store/useScheduleStore';
 import useNotificationStore from '../../store/useNotificationStore';
+import useProfileStore from '../../store/useProfileStore';
 import { format } from 'date-fns';
 import { toast } from 'sonner';
 
-export default function QuickScheduleModal({ isOpen, onClose, initialDate, initialAssignee, initialTime }) {
+export default function QuickScheduleModal({ isOpen, onClose, initialDate, initialAssignee, initialTime, task }) {
     const { user } = useAuthStore();
     const addSchedule = useScheduleStore(state => state.addSchedule);
-    const sendNotification = useNotificationStore(state => state.sendNotification);
+    const updateSchedule = useScheduleStore(state => state.updateSchedule);
+    const deleteSchedule = useScheduleStore(state => state.deleteSchedule);
+    const { sendNotification } = useNotificationStore();
+    const { getDisplayName = (phone) => phone || 'Unknown', teamList = [], getInitials = () => '', getProfile = () => null } = useProfileStore();
 
-    // Get team members from env
-    const envNumbers = import.meta.env.VITE_APPROVED_PHONE_NUMBERS || "";
-    const teamList = envNumbers ? envNumbers.split(',').map(n => n.trim()) : [];
-
-    const [formData, setFormData] = useState({
+    const defaultVals = {
         title: '',
         date: initialDate || format(new Date(), 'yyyy-MM-dd'),
         startTime: initialTime || '10:00',
@@ -24,23 +24,44 @@ export default function QuickScheduleModal({ isOpen, onClose, initialDate, initi
         assignees: initialAssignee && initialAssignee !== 'Unassigned' ? [initialAssignee] : [],
         priority: 'Normal',
         description: ''
-    });
+    };
+
+    const [formData, setFormData] = useState(task || defaultVals);
 
     useEffect(() => {
-        if (!isOpen) {
-            setFormData({
-                title: '',
-                date: initialDate || format(new Date(), 'yyyy-MM-dd'),
-                startTime: initialTime || '10:00',
-                endTime: initialTime ? `${parseInt(initialTime.split(':')[0]) + 1}:00` : '11:00',
-                assignees: initialAssignee && initialAssignee !== 'Unassigned' ? [initialAssignee] : [],
-                priority: 'Normal',
-                description: ''
-            });
+        if (isOpen) {
+            setFormData(task || defaultVals);
         }
-    }, [isOpen, initialDate, initialAssignee, initialTime]);
+    }, [isOpen, initialDate, initialAssignee, initialTime, task]);
 
     if (!isOpen) return null;
+
+    const handleDelete = async () => {
+        console.log("[DEBUG] QuickSchedule handleDelete clicked!");
+        if (!task || !task.id) {
+            console.log("[DEBUG] Invalid task obj", task);
+            return;
+        }
+        if (!window.confirm("Delete this schedule block?")) {
+            console.log("[DEBUG] User cancelled delete");
+            return;
+        }
+        
+        console.log("[DEBUG] Deleting schedule ID:", task.id);
+        try {
+            await deleteSchedule(task.id);
+            console.log("[DEBUG] deleteSchedule succeeded");
+            
+            const userIdentifier = user?.uid || user?.phoneNumber;
+            console.log("[DEBUG] sending notification for", userIdentifier);
+            await sendNotification(`${userIdentifier} deleted schedule '${task.title}'`, userIdentifier, 'timeline', task.id);
+            
+            console.log("[DEBUG] closing modal");
+            onClose();
+        } catch (error) {
+            console.error("[DEBUG] Error inside QuickSchedule handleDelete:", error);
+        }
+    };
 
     const handleSubmit = async (e) => {
         e.preventDefault();
@@ -57,18 +78,24 @@ export default function QuickScheduleModal({ isOpen, onClose, initialDate, initi
 
         try {
             const schedulePayload = {
-                ...formData,
-                createdBy: user.phoneNumber,
-                createdAt: Date.now()
+                ...formData
             };
 
             const userIdentifier = user?.uid || user?.phoneNumber;
 
-            const newId = await addSchedule(schedulePayload);
-            toast.success("Schedule block added");
-
-            // Notify team
-            await sendNotification(`${userIdentifier} scheduled '${formData.title}'`, userIdentifier, 'timeline', newId);
+            if (task && task.id) {
+                // Update Path
+                await updateSchedule(task.id, schedulePayload);
+                toast.success("Schedule block updated");
+                await sendNotification(`${userIdentifier} updated '${formData.title}'`, userIdentifier, 'timeline', task.id);
+            } else {
+                // Create Path
+                schedulePayload.createdBy = user.phoneNumber;
+                schedulePayload.createdAt = Date.now();
+                const newId = await addSchedule(schedulePayload);
+                toast.success("Schedule block added");
+                await sendNotification(`${userIdentifier} scheduled '${formData.title}'`, userIdentifier, 'timeline', newId);
+            }
 
             onClose();
         } catch (error) {
@@ -77,12 +104,15 @@ export default function QuickScheduleModal({ isOpen, onClose, initialDate, initi
     };
 
     const toggleAssignee = (member) => {
-        setFormData(prev => ({
-            ...prev,
-            assignees: prev.assignees.includes(member)
-                ? prev.assignees.filter(m => m !== member)
-                : [...prev.assignees, member]
-        }));
+        setFormData(prev => {
+            const currentAssignees = prev.assignees || [];
+            return {
+                ...prev,
+                assignees: currentAssignees.includes(member)
+                    ? currentAssignees.filter(m => m !== member)
+                    : [...currentAssignees, member]
+            };
+        });
     };
 
     return (
@@ -92,8 +122,8 @@ export default function QuickScheduleModal({ isOpen, onClose, initialDate, initi
                 {/* Header */}
                 <div className="flex justify-between items-center p-5 border-b border-border bg-accent/30 rounded-t-xl">
                     <h2 className="text-lg font-bold flex items-center gap-2">
-                        <Clock className="w-5 h-5 text-primary" />
-                        Quick Schedule
+                        {task ? <Edit className="w-5 h-5 text-primary" /> : <Clock className="w-5 h-5 text-primary" />}
+                        {task ? 'Edit Schedule' : 'Quick Schedule'}
                     </h2>
                     <button onClick={onClose} className="p-2 -mr-2 text-muted-foreground hover:text-foreground hover:bg-accent rounded-full transition-colors">
                         <X className="w-4 h-4" />
@@ -149,19 +179,34 @@ export default function QuickScheduleModal({ isOpen, onClose, initialDate, initi
                                 <User2 className="w-3 h-3" /> Assign To
                             </label>
                             <div className="flex flex-wrap gap-2">
-                                {teamList.map(member => (
-                                    <button
-                                        key={member}
-                                        type="button"
-                                        onClick={() => toggleAssignee(member)}
-                                        className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors border ${formData.assignees.includes(member)
-                                                ? 'bg-primary/20 border-primary text-primary'
-                                                : 'bg-card border-border text-muted-foreground hover:border-primary/50'
-                                            }`}
-                                    >
-                                        {member === user?.phoneNumber ? 'You' : member}
-                                    </button>
-                                ))}
+                                {Array.from(new Set([...teamList, ...(user?.phoneNumber ? [user.phoneNumber] : [])])).map(member => {
+                                    const name = getDisplayName(member);
+                                    const profile = getProfile(member);
+                                    const currentAssignees = formData.assignees || [];
+                                    const isSelected = currentAssignees.includes(member);
+
+                                    return (
+                                        <button
+                                            key={member}
+                                            type="button"
+                                            onClick={() => toggleAssignee(member)}
+                                            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full transition-colors border shadow-sm ${isSelected
+                                                    ? 'bg-primary/10 border-primary text-primary'
+                                                    : 'bg-accent/40 border-border text-muted-foreground hover:border-primary/50 hover:bg-accent'
+                                                }`}
+                                        >
+                                            {profile?.photoURL ? (
+                                                <img src={profile.photoURL} alt={name} className="w-5 h-5 rounded-full object-cover shrink-0" />
+                                            ) : (
+                                                <div className={`w-5 h-5 rounded-full text-[9px] font-bold flex items-center justify-center shrink-0 border ${isSelected ? 'bg-primary/20 text-primary border-primary/30' : 'bg-background text-muted-foreground border-border'
+                                                    }`}>
+                                                    {getInitials(name)}
+                                                </div>
+                                            )}
+                                            <span className="text-xs font-semibold">{name.split(' ')[0]}</span>
+                                        </button>
+                                    );
+                                })}
                             </div>
                         </div>
 
@@ -177,8 +222,8 @@ export default function QuickScheduleModal({ isOpen, onClose, initialDate, initi
                                         type="button"
                                         onClick={() => setFormData(prev => ({ ...prev, priority: pLevel }))}
                                         className={`flex-1 text-xs font-semibold py-1.5 rounded-md transition-all ${formData.priority === pLevel
-                                                ? `bg-background shadow-sm ${pLevel === 'High' ? 'text-red-500' : pLevel === 'Medium' ? 'text-amber-500' : 'text-blue-500'}`
-                                                : 'text-muted-foreground hover:text-foreground'
+                                            ? `bg-background shadow-sm ${pLevel === 'High' ? 'text-red-500' : pLevel === 'Medium' ? 'text-amber-500' : 'text-blue-500'}`
+                                            : 'text-muted-foreground hover:text-foreground'
                                             }`}
                                     >
                                         {pLevel}
@@ -205,6 +250,15 @@ export default function QuickScheduleModal({ isOpen, onClose, initialDate, initi
 
                 {/* Footer */}
                 <div className="p-4 border-t border-border bg-accent/10 flex justify-end gap-2 rounded-b-xl">
+                    {task && (
+                        <button
+                            type="button"
+                            onClick={handleDelete}
+                            className="px-4 py-2 text-sm font-semibold rounded-md hover:bg-destructive hover:text-destructive-foreground text-destructive shadow-sm transition-colors mr-auto"
+                        >
+                            Delete
+                        </button>
+                    )}
                     <button
                         type="button"
                         onClick={onClose}
@@ -217,7 +271,7 @@ export default function QuickScheduleModal({ isOpen, onClose, initialDate, initi
                         form="schedule-form"
                         className="px-6 py-2 bg-primary text-primary-foreground text-sm font-bold rounded-md shadow-sm hover:bg-primary/90 transition-all hover:shadow-md"
                     >
-                        Save Schedule
+                        {task ? 'Update Schedule' : 'Save Schedule'}
                     </button>
                 </div>
 

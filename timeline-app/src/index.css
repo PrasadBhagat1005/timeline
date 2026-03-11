@@ -35,14 +35,116 @@
   --radius-xl: 0.75rem;
 }
 
+@theme {
+  --color-background-dark: #09090b;
+  --color-foreground-dark: #fafafa;
+  --color-card-dark: #09090b;
+  --color-card-foreground-dark: #fafafa;
+  --color-popover-dark: #09090b;
+  --color-popover-foreground-dark: #fafafa;
+  --color-primary-dark: #fafafa;
+  --color-primary-foreground-dark: #18181b;
+  --color-secondary-dark: #27272a;
+  --color-secondary-foreground-dark: #fafafa;
+  --color-muted-dark: #27272a;
+  --color-muted-foreground-dark: #a1a1aa;
+  --color-accent-dark: #27272a;
+  --color-accent-foreground-dark: #fafafa;
+  --color-destructive-dark: #7f1d1d;
+  --color-destructive-foreground-dark: #fafafa;
+  --color-border-dark: #27272a;
+  --color-input-dark: #27272a;
+  --color-ring-dark: #d4d4d8;
+}
+
 @custom-variant dark (&:where(.dark, .dark *));
 
 @layer base {
   * {
     border-color: var(--color-border);
   }
+
   body {
     background-color: var(--color-background);
     color: var(--color-foreground);
+    transition-property: color, background-color, border-color, text-decoration-color, fill, stroke;
+    transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+    transition-duration: 300ms;
   }
+}
+
+.dark {
+  --color-background: var(--color-background-dark);
+  --color-foreground: var(--color-foreground-dark);
+  --color-card: var(--color-card-dark);
+  --color-card-foreground: var(--color-card-foreground-dark);
+  --color-popover: var(--color-popover-dark);
+  --color-popover-foreground: var(--color-popover-foreground-dark);
+  --color-primary: var(--color-primary-dark);
+  --color-primary-foreground: var(--color-primary-foreground-dark);
+  --color-secondary: var(--color-secondary-dark);
+  --color-secondary-foreground: var(--color-secondary-foreground-dark);
+  --color-muted: var(--color-muted-dark);
+  --color-muted-foreground: var(--color-muted-foreground-dark);
+  --color-accent: var(--color-accent-dark);
+  --color-accent-foreground: var(--color-accent-foreground-dark);
+  --color-destructive: var(--color-destructive-dark);
+  --color-destructive-foreground: var(--color-destructive-foreground-dark);
+  --color-border: var(--color-border-dark);
+  --color-input: var(--color-input-dark);
+  --color-ring: var(--color-ring-dark);
+}
+
+/* ── Compact Mode ─────────────────────────── */
+.compact main {
+  font-size: 0.92rem;
+}
+
+.compact header {
+  height: 3.25rem !important;
+}
+
+.compact aside nav {
+  padding-top: 0.75rem;
+  padding-bottom: 0.75rem;
+}
+
+.compact aside nav a,
+.compact aside nav button {
+  padding-top: 0.35rem;
+  padding-bottom: 0.35rem;
+  font-size: 0.8rem;
+}
+
+.compact .p-4 {
+  padding: 0.6rem !important;
+}
+
+.compact .p-6 {
+  padding: 0.85rem !important;
+}
+
+.compact .p-8 {
+  padding: 1.25rem !important;
+}
+
+.compact .mb-6 {
+  margin-bottom: 0.75rem !important;
+}
+
+.compact .mb-8 {
+  margin-bottom: 1rem !important;
+}
+
+.compact .gap-6 {
+  gap: 0.75rem !important;
+}
+
+.compact .py-4 {
+  padding-top: 0.5rem !important;
+  padding-bottom: 0.5rem !important;
+}
+
+.compact .min-h-\[72px\] {
+  min-height: 52px !important;
 }

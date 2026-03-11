@@ -46,6 +46,19 @@ const useMilestoneStore = create((set, get) => ({
         }
     },
 
+    addMediaToMilestone: async (id, mediaObj) => {
+        try {
+            const currentMilestone = get().milestones.find(m => m.id === id);
+            const currentMedia = currentMilestone?.media || [];
+            await updateMilestone(id, { media: [...currentMedia, mediaObj] });
+            toast.success("Media attached safely to milestone");
+        } catch (error) {
+            console.error(error);
+            toast.error("Failed to attach media");
+            throw error;
+        }
+    },
+
     deleteMilestone: async (id) => {
         try {
             await deleteMilestone(id);

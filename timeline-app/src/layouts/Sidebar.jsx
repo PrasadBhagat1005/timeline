@@ -1,5 +1,5 @@
 import { NavLink } from 'react-router-dom';
-import { LayoutDashboard, CalendarDays, Map, Settings, Target } from 'lucide-react';
+import { LayoutDashboard, CalendarDays, Map, Target, UserCircle } from 'lucide-react';
 
 export default function Sidebar() {
     const navItems = [
@@ -7,6 +7,7 @@ export default function Sidebar() {
         { name: 'Task Board', path: '/board', icon: Map },
         { name: 'Daily Timeline', path: '/timeline', icon: CalendarDays },
         { name: 'Milestone Journey', path: '/journey', icon: Target },
+        { name: 'Account Profile', path: '/account', icon: UserCircle },
     ];
 
     return (
@@ -15,9 +16,11 @@ export default function Sidebar() {
             <div className="absolute top-0 left-0 w-full h-32 bg-gradient-to-br from-primary/10 to-transparent pointer-events-none"></div>
 
             <div className="p-6 pb-2 z-10 flex items-center gap-3">
-                <div className="w-8 h-8 rounded-lg bg-primary text-primary-foreground flex items-center justify-center font-bold shadow-sm">
-                    T
-                </div>
+                <img
+                    src="/logo.png"
+                    alt="Timeline Logo"
+                    className="w-10 h-10 rounded-xl object-cover shadow-md ring-1 ring-primary/20"
+                />
                 <div>
                     <h2 className="text-lg font-bold tracking-tight text-foreground leading-none">Timeline</h2>
                     <span className="text-[10px] uppercase tracking-widest text-muted-foreground font-semibold">Workspace</span>
@@ -53,12 +56,6 @@ export default function Sidebar() {
                 ))}
             </nav>
 
-            <div className="p-4 border-t border-border z-10">
-                <button className="flex items-center w-full gap-3 px-4 py-2 text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-accent/50 rounded-md transition-colors">
-                    <Settings className="w-4 h-4" />
-                    Settings
-                </button>
-            </div>
         </aside>
     );
 }

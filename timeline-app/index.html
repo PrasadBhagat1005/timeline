@@ -1,24 +1,29 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>timeline-app</title>
-  </head>
-  <body>
-    <div id="root"></div>
-    <div id="error-overlay" style="display:none; position:fixed; top:0; left:0; right:0; background:red; color:white; padding:20px; z-index:9999; white-space:pre-wrap; font-family:monospace; min-height:100vh;"></div>
-    <script>
-      window.addEventListener('error', function(event) {
-        document.getElementById('error-overlay').style.display = 'block';
-        document.getElementById('error-overlay').innerText += '\n' + event.error?.stack || event.message;
-      });
-      window.addEventListener('unhandledrejection', function(event) {
-        document.getElementById('error-overlay').style.display = 'block';
-        document.getElementById('error-overlay').innerText += '\n[Promise Rejection] ' + (event.reason?.stack || event.reason);
-      });
-    </script>
-    <script type="module" src="/src/main.jsx"></script>
-  </body>
+
+<head>
+  <meta charset="UTF-8" />
+  <link rel="icon" type="image/png" href="/logo.png" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Timeline — Workspace</title>
+</head>
+
+<body>
+  <div id="root"></div>
+  <div id="error-overlay"
+    style="display:none; position:fixed; top:0; left:0; right:0; background:red; color:white; padding:20px; z-index:9999; white-space:pre-wrap; font-family:monospace; min-height:100vh;">
+  </div>
+  <script>
+    window.addEventListener('error', function (event) {
+      document.getElementById('error-overlay').style.display = 'block';
+      document.getElementById('error-overlay').innerText += '\n' + event.error?.stack || event.message;
+    });
+    window.addEventListener('unhandledrejection', function (event) {
+      document.getElementById('error-overlay').style.display = 'block';
+      document.getElementById('error-overlay').innerText += '\n[Promise Rejection] ' + (event.reason?.stack || event.reason);
+    });
+  </script>
+  <script type="module" src="/src/main.jsx"></script>
+</body>
+
 </html>

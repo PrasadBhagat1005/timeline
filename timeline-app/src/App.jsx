@@ -11,6 +11,7 @@ import DashboardScreen from './features/dashboard/DashboardScreen';
 import TimelineScreen from './features/timeline/TimelineScreen';
 import TaskBoard from './features/milestones/TaskBoard';
 import MilestoneJourney from './features/milestones/MilestoneJourney';
+import AccountScreen from './features/account/AccountScreen';
 
 function App() {
   const initAuthListener = useAuthStore((state) => state.initAuthListener);
@@ -39,6 +40,7 @@ function App() {
             <Route path="/board" element={<TaskBoard />} />
             <Route path="/timeline" element={<TimelineScreen />} />
             <Route path="/journey" element={<MilestoneJourney />} />
+            <Route path="/account" element={<AccountScreen />} />
           </Route>
 
           <Route path="*" element={<Navigate to="/" replace />} />

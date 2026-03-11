@@ -39,6 +39,17 @@ const useAuthStore = create((set, get) => ({
                     return;
                 }
 
+                if (allowed) {
+                    // Sync basic auth info to public profile so other team members can see it
+                    import('../lib/dbService').then(({ updateUserProfileData }) => {
+                        updateUserProfileData(firebaseUser.uid, {
+                            phoneNumber: firebaseUser.phoneNumber,
+                            displayName: firebaseUser.displayName || '',
+                            photoURL: firebaseUser.photoURL || ''
+                        }).catch(console.error);
+                    });
+                }
+
                 set({
                     user: firebaseUser,
                     isAuthenticated: true,
@@ -65,6 +76,12 @@ const useAuthStore = create((set, get) => ({
         } catch (error) {
             console.error("Logout failed:", error);
         }
+    },
+
+    updateUserProfile: (updates) => {
+        set((state) => ({
+            user: state.user ? { ...state.user, ...updates } : null
+        }));
     }
 }));
 

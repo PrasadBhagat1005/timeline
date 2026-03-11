@@ -1,16 +1,19 @@
 import { useState, useEffect } from 'react';
-import { RecaptchaVerifier, signInWithPhoneNumber } from 'firebase/auth';
+import { RecaptchaVerifier, signInWithPhoneNumber, signInWithEmailAndPassword, sendPasswordResetEmail } from 'firebase/auth';
 import { auth } from '../../lib/firebase';
 import useAuthStore from '../../store/useAuthStore';
 import { useNavigate } from 'react-router-dom';
-import { Phone, ShieldCheck, Loader2 } from 'lucide-react';
+import { Phone, ShieldCheck, Loader2, Mail, Lock } from 'lucide-react';
 import { toast } from 'sonner';
 
 export default function LoginScreen() {
     const [phone, setPhone] = useState('');
     const [otp, setOtp] = useState('');
-    const [step, setStep] = useState('PHONE'); // PHONE | OTP | VERIFYING
+    const [step, setStep] = useState('METHOD'); // METHOD | PHONE | OTP | EMAIL_LOGIN | VERIFYING
     const [confirmationResult, setConfirmationResult] = useState(null);
+
+    const [email, setEmail] = useState('');
+    const [password, setPassword] = useState('');
 
     const { isAuthenticated, isAllowed, user } = useAuthStore();
     const navigate = useNavigate();
@@ -36,6 +39,13 @@ export default function LoginScreen() {
                 }
             });
         }
+
+        return () => {
+            if (window.recaptchaVerifier) {
+                window.recaptchaVerifier.clear();
+                window.recaptchaVerifier = null;
+            }
+        };
     }, []);
 
     const handleSendOtp = async (e) => {
@@ -53,8 +63,15 @@ export default function LoginScreen() {
             setStep('OTP');
             toast.success("OTP sent to your phone");
         } catch (err) {
-            console.error(err);
-            toast.error("Failed to send OTP. Ensure phone format includes country code (e.g. +1).");
+            console.error("Firebase Auth Error:", err);
+
+            // Provide exact firebase error message to the UI
+            if (err.code === 'auth/billing-not-enabled') {
+                toast.error("Firebase Configuration Error: You must upgrade your Firebase Project to the 'Blaze' (Pay as you go) plan in the Firebase Console to enable Phone Authentication (SMS).", { duration: 8000 });
+            } else {
+                toast.error(err.message || "Failed to send OTP.");
+            }
+
             setStep('PHONE');
         }
     };
@@ -67,12 +84,44 @@ export default function LoginScreen() {
             setStep('VERIFYING');
             await confirmationResult.confirm(otp);
 
-            // Zustand Auth listener handles the rest (checking allowance and redirecting)
+            // Zustand Auth listener handles the rest
             toast.success("Verified successfully");
         } catch (err) {
             console.error(err);
             toast.error("Invalid OTP code.");
             setStep('OTP');
+        }
+    };
+
+    const handleEmailLogin = async (e) => {
+        e.preventDefault();
+        if (!email || !password) return toast.error("Enter both email and password");
+
+        try {
+            setStep('VERIFYING');
+            await signInWithEmailAndPassword(auth, email, password);
+            toast.success("Logged in successfully");
+        } catch (err) {
+            console.error("Firebase Email Auth Error:", err);
+
+            if (err.code === 'auth/operation-not-allowed') {
+                toast.error("Firebase Configuration Error: You must enable 'Email/Password' as a sign-in provider in your Firebase Console (Authentication -> Sign-in method).", { duration: 10000 });
+            } else {
+                toast.error(err.message || "Failed to log in with email.");
+            }
+
+            setStep('EMAIL_LOGIN');
+        }
+    };
+
+    const handlePasswordReset = async () => {
+        if (!email) return toast.error("Please enter your email address first.");
+        try {
+            await sendPasswordResetEmail(auth, email);
+            toast.success("Password reset/setup email sent! Check your inbox.");
+        } catch (err) {
+            console.error("Password Reset Error:", err);
+            toast.error(err.message || "Failed to send password setup email.");
         }
     };
 
@@ -94,18 +143,97 @@ export default function LoginScreen() {
                     </p>
                 </div>
 
+                {step === 'METHOD' && (
+                    <div className="space-y-4">
+                        <p className="text-center text-sm text-muted-foreground mb-4">Choose your sign-in method to access the workspace.</p>
+
+                        <button
+                            onClick={() => setStep('PHONE')}
+                            className="flex items-center justify-center gap-3 w-full bg-primary text-primary-foreground hover:bg-primary/90 h-12 rounded-lg font-medium transition-all shadow-sm hover:shadow"
+                        >
+                            <Phone className="w-5 h-5" /> Continue with Phone Number
+                        </button>
+
+                        <div className="relative flex items-center py-2">
+                            <div className="flex-grow border-t border-border"></div>
+                            <span className="flex-shrink-0 mx-4 text-xs text-muted-foreground uppercase tracking-wider font-semibold">Or</span>
+                            <div className="flex-grow border-t border-border"></div>
+                        </div>
+
+                        <button
+                            onClick={() => setStep('EMAIL_LOGIN')}
+                            className="flex items-center justify-center gap-3 w-full bg-accent text-foreground hover:bg-accent/80 border border-border h-12 rounded-lg font-medium transition-all shadow-sm"
+                        >
+                            <Mail className="w-5 h-5 text-primary" /> Continue with Email
+                        </button>
+                    </div>
+                )}
+
+                {step === 'EMAIL_LOGIN' && (
+                    <form onSubmit={handleEmailLogin} className="space-y-4">
+                        <div className="space-y-2">
+                            <label className="text-sm font-medium leading-none">Email Address</label>
+                            <div className="relative">
+                                <Mail className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+                                <input
+                                    type="email"
+                                    placeholder="Enter your email"
+                                    value={email}
+                                    onChange={(e) => setEmail(e.target.value)}
+                                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 pl-9 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                                    required
+                                />
+                            </div>
+                        </div>
+                        <div className="space-y-2">
+                            <label className="text-sm font-medium leading-none">Password</label>
+                            <div className="relative">
+                                <Lock className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+                                <input
+                                    type="password"
+                                    placeholder="••••••••"
+                                    value={password}
+                                    onChange={(e) => setPassword(e.target.value)}
+                                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 pl-9 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                                    required
+                                />
+                            </div>
+                            <div className="flex justify-end pt-1">
+                                <button type="button" onClick={handlePasswordReset} className="text-[11px] font-medium text-primary hover:underline">
+                                    Forgot / Set up password?
+                                </button>
+                            </div>
+                        </div>
+                        <div className="flex flex-col gap-2 pt-2">
+                            <button
+                                type="submit"
+                                className="inline-flex items-center justify-center rounded-md text-sm font-medium bg-primary text-primary-foreground hover:bg-primary/90 h-10 px-4 py-2 w-full transition-colors shadow-sm"
+                            >
+                                Sign In
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setStep('METHOD')}
+                                className="text-sm font-medium text-muted-foreground hover:text-foreground h-10 transition-colors"
+                            >
+                                Back to options
+                            </button>
+                        </div>
+                    </form>
+                )}
+
                 {step === 'PHONE' && (
                     <form onSubmit={handleSendOtp} className="space-y-4">
                         <div className="space-y-2">
                             <label htmlFor="phone" className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
-                                Phone Number
+                                Phone Number (Include Country Code)
                             </label>
                             <div className="relative">
                                 <Phone className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
                                 <input
                                     id="phone"
                                     type="tel"
-                                    placeholder="+1 (555) 000-0000"
+                                    placeholder="+91 98765 43210 or +1 555 000 0000"
                                     value={phone}
                                     onChange={(e) => setPhone(e.target.value)}
                                     className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 pl-9 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
@@ -113,12 +241,21 @@ export default function LoginScreen() {
                                 />
                             </div>
                         </div>
-                        <button
-                            type="submit"
-                            className="inline-flex items-center justify-center rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring bg-primary text-primary-foreground hover:bg-primary/90 h-10 px-4 py-2 w-full"
-                        >
-                            Send OTP
-                        </button>
+                        <div className="flex flex-col gap-2 pt-2">
+                            <button
+                                type="submit"
+                                className="inline-flex items-center justify-center rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring bg-primary text-primary-foreground hover:bg-primary/90 h-10 px-4 py-2 w-full"
+                            >
+                                Send OTP
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setStep('METHOD')}
+                                className="text-sm font-medium text-muted-foreground hover:text-foreground h-10 transition-colors"
+                            >
+                                Back to options
+                            </button>
+                        </div>
                     </form>
                 )}
 

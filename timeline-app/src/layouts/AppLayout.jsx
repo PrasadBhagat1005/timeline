@@ -1,17 +1,18 @@
 import { Outlet } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import Header from './Header';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import useBoardStore from '../store/useBoardStore';
 import useScheduleStore from '../store/useScheduleStore';
 import useMilestoneStore from '../store/useMilestoneStore';
 import useNotificationStore from '../store/useNotificationStore';
 import useAuthStore from '../store/useAuthStore';
-import { useRef } from 'react';
 import { toast } from 'sonner';
+import useThemeStore from '../store/useThemeStore';
 
 export default function AppLayout() {
     const { user } = useAuthStore();
+    const theme = useThemeStore(state => state.theme);
     const notifications = useNotificationStore(state => state.notifications);
     const isFirstLoad = useRef(true);
     const lastSeenNotifId = useRef(null);
@@ -33,6 +34,12 @@ export default function AppLayout() {
             if (unsubscribeNotification) unsubscribeNotification();
         };
     }, [initBoardListener, initScheduleListener, initMilestoneListener, initNotificationListener]);
+
+    // Apply strict Global Theme from Zustand store targeting Document <html> directly
+    useEffect(() => {
+        document.documentElement.classList.toggle('dark', theme === 'dark');
+    }, [theme]);
+
 
     // Module 7: Toast Controller
     useEffect(() => {
